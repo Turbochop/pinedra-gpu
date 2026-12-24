@@ -597,7 +597,8 @@ module tex_unit #(
         delay_ram #(.W(64), .D(DL - 3)) u_dp (.clk, .din(dp[3]), .dout(dp[DL]));
         logic [31:0] bil [2];
         for (ln = 0; ln < 2; ln++) begin : g_bil
-            bilinear #(.MULTSTYLE("dsp")) u_bil (.clk, .t00(dec[ln][0]), .t10(dec[ln][1]), .t01(dec[ln][2]), .t11(dec[ln][3]),
+            // Dedicated Pilotwings experiment. Nearest still uses zero tap weights.
+            pw_filter #(.MULTSTYLE("dsp")) u_bil (.clk, .three(1'b1), .t00(dec[ln][0]), .t10(dec[ln][1]), .t01(dec[ln][2]), .t11(dec[ln][3]),
                 .fu(dp[3][16*ln +: 8]), .fv(dp[3][16*ln + 8 +: 8]), .result(bil[ln]));
         end
         // trilinear: a level-1 pass blends with the held level-0 result; every pass takes the lerp
