@@ -322,6 +322,13 @@ module dut_bilinear2 (input logic clk, input logic [287:0] d, output logic [63:0
                  .fu(d[279:272]), .fv(d[287:280]), .result(q[63:32]));
 endmodule
 
+module dut_tex_filter2 (input logic clk, input logic [288:0] d, output logic [63:0] q);
+    tex_filter p0 (.clk(clk), .three_point(d[288]), .t00(d[31:0]), .t10(d[63:32]), .t01(d[95:64]), .t11(d[127:96]),
+                 .fu(d[135:128]), .fv(d[143:136]), .result(q[31:0]));
+    tex_filter p1 (.clk(clk), .three_point(d[288]), .t00(d[175:144]), .t10(d[207:176]), .t01(d[239:208]), .t11(d[271:240]),
+                 .fu(d[279:272]), .fv(d[287:280]), .result(q[63:32]));
+endmodule
+
 // ---------------------------------------------------------------------
 // Probe 5: the binary32 multiply and add pipelines (rtl/setup/).
 // ---------------------------------------------------------------------
@@ -421,7 +428,8 @@ module dut_tile_pixel_lane (input logic clk, input logic [804:0] d, output logic
     tile_pixel_lane u (
         .clk(clk), .rst(1'b0),
         .st_wr(d[0]), .st_slot(d[2:1]), .st_depth(d[34:3]), .st_stencil_func(d[66:35]), .st_stencil_op(d[98:67]),
-        .st_blend(d[130:99]), .st_blend_color(d[162:131]), .st_logic(d[194:163]), .st_color_mask(d[198:195]),
+        .st_blend(d[130:99]), .st_blend_alpha(d[98:67]),     // alpha's own factors: the stencil op's bits again
+        .st_blend_color(d[162:131]), .st_logic(d[194:163]), .st_color_mask(d[198:195]),
         .st_multisample(d[230:199]), .st_msaa(d[231]),
         .op_valid(d[232]), .op_ready(q[0]), .op_addr({d[643], d[241:233]}), .op_color(d[273:242]), .op_z(d[369:274]),
         .op_cov(d[373:370]), .op_slot(d[375:374]), .busy(q[1]),

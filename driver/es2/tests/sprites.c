@@ -26,6 +26,7 @@ _Static_assert(sizeof(struct vertex) == 24, "unexpected vertex size");
 static struct vertex v[MAX];
 static uint16_t idx[MAX];
 static GLuint buffer;
+static int uv_at = 1; /* the place of uv among the program's inputs; the colour has the other of 1 and 2 */
 static uint8_t pixels[S * S * 4];
 static GLuint shader(GLenum type, const char *s)
 {
@@ -79,8 +80,8 @@ static void setup(void)
     glAttachShader(p, shader(GL_FRAGMENT_SHADER, "precision mediump float;varying vec2 t;varying vec4 rgba;"
                                                  "void main(){gl_FragColor=vec4(t,1.,1.)*rgba;}"));
     glBindAttribLocation(p, 0, "pos");
-    glBindAttribLocation(p, 1, "uv");
-    glBindAttribLocation(p, 2, "col");
+    glBindAttribLocation(p, uv_at, "uv");
+    glBindAttribLocation(p, 3 - uv_at, "col");
     glLinkProgram(p);
     glGetProgramiv(p, GL_LINK_STATUS, &ok);
     MUST(ok);
@@ -188,8 +189,8 @@ static void render(enum mode mode, int count, int epoch, int vbo)
         glBufferData(GL_ARRAY_BUFFER, (n + first) * sizeof(*v), v, GL_STREAM_DRAW);
     uintptr_t base = vbo ? 0 : (uintptr_t)v;
     glVertexAttribPointer(0, 3, GL_FLOAT, 0, 24, (void *)base);
-    glVertexAttribPointer(1, 2, GL_FLOAT, 0, 24, (void *)(base + 16));
-    glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, 1, 24, (void *)(base + 12));
+    glVertexAttribPointer(uv_at, 2, GL_FLOAT, 0, 24, (void *)(base + 16));
+    glVertexAttribPointer(3 - uv_at, 4, GL_UNSIGNED_BYTE, 1, 24, (void *)(base + 12));
     if (mode == INDEXED || mode == REVERSED) {
         for (int i = 0; i < count; i++)
             idx[i] = mode == INDEXED ? i : count - i - 1;
@@ -202,7 +203,9 @@ static void render(enum mode mode, int count, int epoch, int vbo)
 
 int main(int argc, char **argv)
 {
-    MUST(argc == 2);
+    MUST(argc == 2 || argc == 3);
+    if (argc == 3) /* "colour": position, colour, uv, as GameMaker's programs declare them */
+        uv_at = strcmp(argv[2], "colour") ? 1 : 2;
     setvbuf(stdout, NULL, _IOLBF, 0);
     setup();
     char path[512];

@@ -263,6 +263,9 @@ module pinedra_top #(
     // of their own at the core's edge, the request and its word in the same clock, before the
     // command part takes them.
     logic [15:0] c_hide, k_hide;
+    logic        c_swe;                              // a program's OSD lines, a character a clock (cmd_proc.sv)
+    logic [9:0]  c_swa;
+    logic [7:0]  c_swd;
     logic        c_oset, k_oset;
     logic [63:0] c_onew, k_onew;
     always_ff @(posedge clk) begin
@@ -277,7 +280,7 @@ module pinedra_top #(
     ctl_core #(.ANS_SCALER(8'h42), .ANS_LFB(1'b0), .ANS_AFILTER(1'b0), .ANS_MASK(1'b1)) u_ctl (.clk, .rst, .ctl_stb, .ctl_cmd, .ctl_idx, .ctl_word(word), .ctl_end,
         .ans(ans_core), .key, .mouse, .mouse_ext, .pad, .stick_l, .stick_r, .pad_ev, .opt,
         .opt_set(k_oset), .opt_new(k_onew),
-        .osd_hide(k_hide), .vmeas);
+        .osd_hide(k_hide), .vmeas, .str_we(c_swe), .str_wa(c_swa), .str_wd(c_swd));
     /* verilator lint_on PINCONNECTEMPTY */
 
     // ================================================================ the core
@@ -320,9 +323,9 @@ module pinedra_top #(
     // (ES2_VER_*, to 0x58), as its level is; fpga/mkconfstr.py --es2 reads it here for the OSD's V line
 `ifdef PND_ES2
     localparam logic [15:0] ES2_VER_MAJOR = 16'd1;
-    localparam logic [15:0] ES2_VER_MINOR = 16'd0;
+    localparam logic [15:0] ES2_VER_MINOR = 16'd1;
     localparam logic [15:0] ES2_VER_PATCH = 16'd0;
-    core_top #(.CLK_MHZ(CLK_MHZ), .ES2(1'b1), .TEXPORT(1'b1), .VERSION(32'd10), .UCODE("setup_prog.hex"),
+    core_top #(.CLK_MHZ(CLK_MHZ), .ES2(1'b1), .TEXPORT(1'b1), .VERSION(32'd11), .UCODE("setup_prog.hex"),
         .VER_MAJOR(ES2_VER_MAJOR), .VER_MINOR(ES2_VER_MINOR), .VER_PATCH(ES2_VER_PATCH)) u_core (
 `else
     core_top #(.CLK_MHZ(CLK_MHZ)) u_core (
@@ -337,7 +340,8 @@ module pinedra_top #(
         .vid_r, .vid_g, .vid_b, .vid_hs, .vid_vs, .vid_de, .vid_f1, .vid_15k, .vid_pe, .vid_retimed,
         .ps2_key(key), .ps2_mouse(mouse), .ps2_mouse_ext(mouse_ext), .joy(pad), .joy_l(stick_l), .joy_r(stick_r),
         .pad_ev,
-        .status(opt[63:0]), .osd_hide(c_hide), .opt_set(c_oset), .opt_new(c_onew), .pic_fill, .alive(), .shown
+        .status(opt[63:0]), .osd_hide(c_hide), .opt_set(c_oset), .opt_new(c_onew), .pic_fill, .alive(), .shown,
+        .str_we(c_swe), .str_wa(c_swa), .str_wd(c_swd)
         );
     /* verilator lint_on PINCONNECTEMPTY */
 

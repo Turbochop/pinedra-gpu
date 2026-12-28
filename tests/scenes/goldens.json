@@ -1,5 +1,6 @@
 {
   "blend_alpha_multitex": "c259986dd2c041e4549053d796e6c20030973e8fb8bf2cdc680e1826351b0b3d",
+  "blend_alpha_own": "47940c7e434221b0c2064b708abf7752c6c0690306cc1d05a612dfd56923b12d",
   "clear_sequence": "dea236986e9efa631111e7dee57eb2e2384c862569507fb4f90911426f15dc8d",
   "discard_depth_clear": "7cbb28c6a4c0ab4bedf751740573c36edc7fe6b1b63795866906c5a5f81008f9",
   "floor_fog": "2d2bbf60ab89f6455f121a59cabe1c84abc5b0affd4b978e4b9f49027e9ed06d",
@@ -11,5 +12,6 @@
   "partial_clears": "a4cbce62aa9274ca8d20f3b11d43c8d3513407f3c75d4c20f6b95be85431fcec",
   "render_target": "3f66f4c5451fd8ef0612f7c7e7781b5d1b590eee0aa952142a9a0b1b1fe88726",
   "rows_cube": "45e55e954f4c86b2942d3fec4b8441c2f0ff1a9524161b10cab18307f79139f9",
-  "textured_cube": "8d4b7953ecda04fd9a797db5cddbf1e0fb122b22668e9eac800a56ad07bdf116"
+  "textured_cube": "8d4b7953ecda04fd9a797db5cddbf1e0fb122b22668e9eac800a56ad07bdf116",
+  "three_point": "d74be4c517cb5206c38bc417fae9fb589ea642670969af379b6d59b5d3956c30"
 }

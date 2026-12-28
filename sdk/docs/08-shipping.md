@@ -89,6 +89,148 @@ and puts the OSD's screenshots in `screenshots/My Port`. Leave out `same_dir="1"
 `setup.sh --off` (over ssh) removes the boot line and the shortcuts. A player who just deletes
 your folder leaves a boot line that does nothing (it checks for the daemon first).
 
+### The game's names for the buttons
+
+MiSTer's button dialog (OSD, Define buttons) asks for A, B, X and Y. It can ask for "Fire" and
+"Jump" instead when your game's menu entry carries the names. Give them as a third part of the
+game's line in the setup's `SHORTCUTS`:
+
+```sh
+SHORTCUTS=("My Port|My Port|Fire,Jump,Map,Inventory,-,-,Enter,Menu,-,-,-,-")
+```
+
+The order is A, B, X, Y, L, R, Select, Start, L2, R2, L3, R3. A `-` is a button the game doesn't
+use, and the dialog skips it. A button left out or left empty keeps its standard name. A name has
+up to 31 characters and none of `,` `"` `&` `<` `>`.
+
+The buttons keep their places: "Fire" is still the controller's A unless the player maps it
+elsewhere, and a controller map saved before stays valid. So name each button as your program
+uses it.
+
+What the setup does for such a game:
+
+- It writes an entry of MiSTer's arcade kind, `My Port.mra`, in place of the shortcut. That is the
+  kind MiSTer takes button names from. It loads your core under your `setname` as the shortcut
+  does, so your daemon needs no change:
+
+  ```xml
+  <misterromdescription>
+    <setname>My Port</setname>
+    <rbf>MyPort</rbf>
+    <buttons names="Fire,Jump,Map,Inventory,-,-,Enter,Menu,-,-,-,-" default="A,B,X,Y,Select,Start"/>
+  </misterromdescription>
+  ```
+
+  `default` holds the standard names of the buttons in use, one for each name that is not `-`.
+- MiSTer finds such an entry's core by its file name in a folder `cores` of the menu folder
+  (`_Other/cores/MyPort.rbf`), not by a path. The setup copies your core there, and `--off` removes
+  the copy. MiSTer's menu does not list that folder.
+
+The copy is made when the setup runs, so an update of your core does not reach it by itself, and
+the core and the driver belong together. Better keep the core in that folder in the first place,
+with a menu folder of your own: `MENU_DIR="/media/fat/_My Port"` and
+`CORE="_My Port/cores/MyPort"`. Then the entry's core and yours are one file, and the setup copies
+nothing.
+
+Two things to know:
+
+- MiSTer treats the entry as an arcade game, so a player's `[arcade]` section in `MiSTer.ini`
+  applies to it. A section named as your `setname` further down in that file takes a setting back.
+- The names are for a program that gets its pad through Pinedra (`04-sdl2.md`, "Input"). A program
+  that reads the controllers from Linux itself never sees what the dialog maps, so its buttons
+  must not be named there.
+
+In Pinedra's collection a game brings a file `buttons.txt` instead and Pinedra Collection does the
+rest: `ports/README.md` there, "The buttons' names".
+
+### The game's own lines in the OSD
+
+MiSTer's OSD can show lines of your game: options with their choices ("Detail: High") and actions
+("Insert coin"). They work with MiSTer's own main program, so a port needs no main program of its
+own for them. It takes a core from this SDK on (its interface level 22).
+
+List the lines in a file, `osd.txt` for example:
+
+```
+# name   = what the OSD shows
+detail   = Detail: Low, Medium, High
+refresh  = Refresh rate: 60 Hz, 50 Hz
+freeplay = Free play: Off, On
+-
+coin     = Insert coin
+```
+
+- `name = Label: Choice, Choice` is an option. The first choice is the one a new player has.
+- `name = Label` without choices is an action: the OSD closes and your program is told once.
+- `-` is a separating line, and `[Sound]` puts the lines after it on a page of their own called
+  Sound.
+- A name is made of letters, digits and `_`. A label and its longest choice have up to 26
+  characters together, an action's text up to 27, and no line holds a `;` or a `"`.
+
+Then name the file as a third part of the game's line in `launcher.txt`, and copy the SDK's
+`standalone/pinedra_osd.py` beside `launcher.sh`:
+
+```
+My Port|run.sh|osd.txt
+```
+
+The launcher puts the lines into the core's menu before it starts your program. They stand at
+the top of the game's OSD.
+
+**Reading the choices.** Your program finds each option's choice in its environment, counted from
+0: `PND_OSD_DETAIL=2` is High, `PND_OSD_FREEPLAY=0` is Off. For most options that is all it takes,
+and a start script can pass them on as it likes:
+
+```sh
+[ "$PND_OSD_REFRESH" = 1 ] && export PND_HZ=50
+exec ./mygame --detail "$PND_OSD_DETAIL"
+```
+
+While the program runs, the driver tells what the OSD holds now (`pinedra.h`):
+
+```c
+int detail = pnd_gl_osd_value("detail");      /* 0, 1 or 2. -1: no such option */
+if (pnd_gl_osd_pressed("coin") == 1)          /* chosen since the call before */
+    insert_coin();
+```
+
+Ask once a frame or less often. Both calls cost a read of the core's memory and nothing else. A
+script can wait for the next change instead: `pinedra_osd.py wait osd.txt` prints `detail=1` or
+`coin` and ends.
+
+**Where the choices are kept.** They are the OSD's own, as on any MiSTer core: MiSTer keeps them
+for your game's name when the player picks "Save settings" in the OSD, and loads them with the
+core. So don't keep the same setting in a file of your own as well.
+
+**Room.** A core's menu has 927 characters for a game: the lines above take 106 of them. The
+core's own lines that follow yours (the Video page with the aspect ratio, analog video and the
+CRT's picture position, then the buttons' names and the version) need 738, and they only stay
+when you copy the SDK's `standalone/osd_video.txt` beside `launcher.sh`. With it, 189 characters
+are yours. For more, shorten your copy of that file by lines of the Video page your game does not
+need (the three lines of the CRT's picture position alone take 387). Keep its last three lines
+(`J`, `jn`, `V`) and keep them last: MiSTer looks up the buttons' names there, and a line it does
+not draw must not stand before one it draws, or every choice in the OSD lands on another line
+(`pinedra_osd.py` refuses such a file). This shows the menu text a file makes and its length, on any computer:
+
+```sh
+python3 pinedra_osd.py text osd.txt --rest osd_video.txt
+```
+
+**Good to know.**
+
+- Add new lines at the end of the file. Options take their places in the file's order, so a new
+  line in the middle would move the choices players saved.
+- A game has 38 bits for its lines: an action takes one, an option with two choices one, with up
+  to four choices two, and so on.
+- The lines go with the core. When the player loads another core or another game, nothing of
+  yours is left in its menu.
+- On an older core the lines don't show. Your program then gets every option's first choice and
+  `pnd_gl_osd_value` returns -1, so pick first choices a game can run with.
+- With your own daemon in place of the launcher, call the tool yourself before the program
+  starts and export what it prints: `python3 pinedra_osd.py put osd.txt`.
+
+In Pinedra's collection a game brings the same file and Pinedra Collection does the rest.
+
 ### What travels together
 
 The core and the driver of one SDK belong together: the driver talks to the core it was built

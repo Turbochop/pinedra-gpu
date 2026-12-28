@@ -33,6 +33,7 @@ module tb_tile_renderer;
         .rf_rd, .rf_addr, .rf_bcnt, .rf_busy, .rf_dout_ready(rf_rdy),
         .wo_we, .wo_addr, .wo_bcnt, .wo_din, .wo_be, .wo_busy,
         .out_fb_base, .out_fb_w, .out_fb_h, .out_fb_stride, .bad_desc,
+        .v_we(1'b0), .v_i(3'd0), .v_w(32'd0), .v_start(1'b0), .v_w0(24'd0), .v_vsize(16'd0), .v_done(),
         .stat_tiles, .stat_records, .stat_pixels, .stat_cycles);
     logic [3:0]  a_busy, a_rdy;
     logic [28:0] a_addr [4];
@@ -89,7 +90,8 @@ module tb_tile_renderer;
         forever begin
             @(posedge clk);
             if (rq.size() > 0) begin
-                rq_t r = rq.pop_front();
+                rq_t r;
+                r = rq.pop_front();
                 while (cyc < r.t + 14) @(posedge clk);
                 for (int i = 0; i < int'(r.n); i++) begin
                     ddr_dout_ready <= 1; ddr_dout <= rd64(r.a + 29'(i));
@@ -406,9 +408,8 @@ module tb_tile_renderer;
         $display("tex: pixels in %0d %0d out %0d %0d, rows 0/1 %0d %0d (row 0 over a held row 0: %0d, row 1 alone %0d), quads %0d, row emits %0d, emitted pixels %0d %0d, quad pixels %0d %0d, row-start pixels %0d",
                  rin[0], rin[1], rout[0], rout[1], r0, r1, dbl0, orphan1, qpush, emits, epix[0], epix[1], qpix[0], qpix[1], pgrows);
         $display("tex: quads taken %0d, present rows %0d, rows started %0d, quad FIFO max %0d, qfull clocks %0d", takes, prows, rstarts, qmax, qfull_n);
-        $display("ERROR: timeout: state %0d, tiles %0d, records %0d, credits %0d %0d, prep_done_seen %0d, tex idle %0d, qf %0d pg %0d h %0d",
+        $fatal(1, "ERROR: timeout: state %0d, tiles %0d, records %0d, credits %0d %0d, prep_done_seen %0d, tex idle %0d, qf %0d pg %0d h %0d",
                  dut.state, stat_tiles, stat_records, dut.cnt[0], dut.cnt[1], dut.prep_done_seen, dut.tex_idle,
                  dut.u_tex.qf_v, dut.u_tex.pg_inrow, dut.u_tex.h_v);
-        $finish;
     end
 endmodule

@@ -76,6 +76,9 @@ module tb_core_ring;
     logic [36:0] pad_ev = '0;
     logic [63:0] status = '0;
     logic [15:0] osd_hide;                 // identity level 16: nothing hidden or held here
+    logic        str_we;                 // a program's OSD lines for the framework's string
+    logic [9:0]  str_wa;
+    logic [7:0]  str_wd;
     logic        pic_fill;                 // core 1.5.0: Full screen (option bit 7), not used here
     logic        opt_set;
     logic [63:0] opt_new;
@@ -130,7 +133,7 @@ module tb_core_ring;
     initial forever begin
         @(posedge clk);
         if (rq.size() > 0) begin
-            rq_t r = rq.pop_front();
+            automatic rq_t r = rq.pop_front();
             while (cyc < r.t + lat) @(posedge clk);
             for (int i = 0; i < int'(r.n); i++) begin ddr_dout_ready <= 1; ddr_dout <= rd64(r.a + 29'(i)); @(posedge clk); end
             ddr_dout_ready <= 0;
@@ -1013,6 +1016,12 @@ module tb_core_ring;
                 repeat (4) @(posedge clk); #1 rst <= 0;
                 // the identity's tag, whatever the level (a level written here waited forever for the next one)
                 while (rd64(29'((CTRL + 32'h10) >> 3)) != {32'(dut.VERSION), 32'h5244_4E50}) @(posedge clk);
+                // the interface level follows the identity and the version, and in the GL core it is the core's own level
+                repeat (64) @(posedge clk);
+                if (rd64(29'((CTRL + 32'hC0) >> 3)) != {32'h5244_4E50, 16'(dut.VERSION), 16'(dut.VERSION)}) begin
+                    $display("the interface level is %h", rd64(29'((CTRL + 32'hC0) >> 3)));
+                    $fatal(1, "the word at 0xC0");
+                end
                 repeat (400) @(posedge clk);          // the first poll records the idle control block
                 if ($test$plusargs("abandon")) begin
                     // +abandon: first a session that ends in the middle of the frame (a program killed
