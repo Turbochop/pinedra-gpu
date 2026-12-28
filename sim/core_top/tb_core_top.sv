@@ -31,6 +31,9 @@ module tb_core_top;
     // the OSD's lines hidden and the options the ARM holds (identity level 16): the framework
     // takes opt_new into the option word at opt_set; main writes its own copy now and then (main_w)
     logic [15:0] osd_hide;
+    logic        str_we;                 // a program's OSD lines for the framework's string
+    logic [9:0]  str_wa;
+    logic [7:0]  str_wd;
     logic        pic_fill;                   // "Full screen" (option bit 7, core 1.5.0)
     logic        opt_set;
     logic [63:0] opt_new;
@@ -73,7 +76,7 @@ module tb_core_top;
     initial forever begin
         @(posedge clk);
         if (rq.size() > 0) begin
-            rq_t r = rq.pop_front();
+            automatic rq_t r = rq.pop_front();
             while (cyc < r.t + 14) @(posedge clk);
             for (int i = 0; i < int'(r.n); i++) begin ddr_dout_ready <= 1; ddr_dout <= rd64(r.a + 29'(i)); @(posedge clk); end
             ddr_dout_ready <= 0;
@@ -81,7 +84,7 @@ module tb_core_top;
     end
 
     initial begin
-        int fd, rc, n, errors = 0;
+        automatic int fd, rc, n, errors = 0;
         logic [28:0] a; logic [63:0] v;
         fd = $fopen("mem.txt", "r");
         while (!$feof(fd)) begin rc = $fscanf(fd, "%h %h", a, v); if (rc != 2) break; mem[a] = v; end
@@ -101,6 +104,9 @@ module tb_core_top;
         repeat (2000) @(posedge clk);
         if (starts != 0) $display("ERROR: stale doorbell started a frame");
         if (rd64(29'(32'h31000010 >> 3)) != {dut.VERSION, 32'h5244_4E50}) begin $display("ERROR: identity word %016x", rd64(29'(32'h31000010 >> 3))); errors++; end
+        // the interface level beside it (identity level 22): the tag and the level repeated, the GL core's interface level its own
+        if (rd64(29'(32'h310000C0 >> 3)) != {32'h5244_4E50, dut.VERSION[15:0], dut.VERSION[15:0]} || dut.VERSION < 32'd22) begin
+            $display("ERROR: interface word %016x at level %0d", rd64(29'(32'h310000C0 >> 3)), dut.VERSION); errors++; end
         // the core's version beside it (identity level 15): core_top's VER_* parameters (the identity's level
         // and the version as core_top's parameters say, so that a new core needs no change here)
         if (rd64(29'(32'h31000058 >> 3)) != {16'd0, dut.VER_MAJOR, dut.VER_MINOR, dut.VER_PATCH}) begin $display("ERROR: version word %016x", rd64(29'(32'h31000058 >> 3))); errors++; end

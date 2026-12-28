@@ -31,6 +31,7 @@ CLEAR_COLOR = 0x18
 CLEAR_DEPTH = 0x19
 CLEAR_STENCIL = 0x1A
 FB_CONFIG = 0x1B
+BLEND_ALPHA = 0x1C          # alpha's own blend factors and equation (D58)
 NUM_REGS = 0x20
 
 RESET_VALUES = {
@@ -56,6 +57,7 @@ RESET_VALUES = {
     CLEAR_DEPTH: 0xFFFFFF,
     CLEAR_STENCIL: 0,
     FB_CONFIG: 1,
+    BLEND_ALPHA: 0,
 }
 
 # Format codes (SPEC §8.3)
@@ -85,6 +87,7 @@ class TextureDescriptor:
     palette: int
     lod_bias: int         # S8.8 as signed int
     base_class: int
+    three_point: bool = False
 
     @staticmethod
     def from_words(w):
@@ -104,6 +107,7 @@ class TextureDescriptor:
             min_filter=(w1 >> 20) & 7,
             mag_filter=(w1 >> 23) & 1,
             base_class=(w1 >> 24) & 7,
+            three_point=bool(w1 & (1 << 27)),
             palette=w[2],
             lod_bias=bias,
         )
@@ -111,7 +115,7 @@ class TextureDescriptor:
     def to_words(self):
         w1 = (self.log2w | (self.log2h << 4) | ((self.levels - 1) << 8) | (self.fmt << 12)
               | (self.wrap_s << 16) | (self.wrap_t << 18) | (self.min_filter << 20)
-              | (self.mag_filter << 23) | (self.base_class << 24))
+              | (self.mag_filter << 23) | (self.base_class << 24) | (self.three_point << 27))
         return [self.base, w1, self.palette, self.lod_bias & 0xFFFF, 0, 0, 0, 0]
 
     @property
@@ -179,6 +183,13 @@ class StateSnapshot:
     def blend(self):
         b = self.regs[BLEND]
         return (b & 1, (b >> 1) & 0xF, (b >> 5) & 0xF, (b >> 9) & 3)
+
+    def blend_alpha(self):
+        """The alpha channel's source factor, destination factor and equation: BLEND_ALPHA's when its
+        bit 0 is set, else BLEND's (§9.10.5)."""
+        a = self.regs[BLEND_ALPHA]
+        b = a if a & 1 else self.regs[BLEND]
+        return ((b >> 1) & 0xF, (b >> 5) & 0xF, (b >> 9) & 3)
 
     def logic_op(self):
         l = self.regs[LOGIC_OP]

@@ -1,6 +1,7 @@
 """Demo scenes for the reference model.  Each returns (name, rows) at 256x192.
 `python3 tests/scenes/render.py` renders them to PNG and checks the goldens."""
 
+from dataclasses import replace
 import math
 import os
 import struct
@@ -137,6 +138,26 @@ def scene_floor_fog():
     return sc.run()
 
 
+def scene_three_point():
+    """Both texture stages, opposite filter choices, a mode change within
+    a tile and trilinear passes on stage 0. The first two bands magnify."""
+    sc = Scene(W, H, msaa=False)
+    sc.clear(0xFF181818)
+    sc.set_reg(S.TEXENV0, 0)
+    sc.set_reg(S.TEXENV1, 1)
+    a = upload_texture(sc.mem, TEX_BASE, 32, 32, checker(32, 3), min_filter=5)[0]
+    b = upload_texture(sc.mem, TEX_BASE + 0x10000, 16, 16, checker(16, 1), min_filter=1)[0]
+    for i in range(8):
+        sc.cw.bind_texture(0, replace(a, three_point=bool(i & 1)))
+        sc.cw.bind_texture(1, replace(b, three_point=not (i & 1)))
+        x = 7 + i * 29
+        scale = 0.75 if i < 2 else 1.25
+        pv = [vtx((x + 29 * s, 8 + 176 * t, 0.5, 1.0), (255, 255, 255, 255),
+                  (scale * s, 3.5 * t), (s, 2.5 * t)) for s, t in [(0, 0), (1, 0), (1, 1), (0, 1)]]
+        sc.triangles([pv[0], pv[1], pv[2], pv[0], pv[2], pv[3]], flags=DRAW_TEX0 | DRAW_TEX1, fmt=1)
+    return sc.run()
+
+
 def scene_blend_alpha_multitex():
     """Lightmap x base multitexture wall, alpha-tested grate (A8 texture) and
     alpha-blended glass in front; the GL ES 1.1 fixed-function toolbox in one frame."""
@@ -179,6 +200,37 @@ def scene_blend_alpha_multitex():
     sc.set_reg(S.BLEND, 1 | (6 << 1) | (7 << 5))
     gl = [(110, 30), (230, 60), (210, 160), (100, 140)]
     pv = [vtx((p[0], p[1], 0.3, 1.0), (80, 160, 255, 110)) for p in gl]
+    sc.triangles([pv[0], pv[1], pv[2], pv[0], pv[2], pv[3]])
+    return sc.run()
+
+
+def scene_blend_alpha_own():
+    """The alpha channel with blend factors and an equation of its own (BLEND_ALPHA, D58): eight bands,
+    each drawn as two translucent quads that overlap, with one color blend and eight settings for alpha
+    (changes of state within a tile); then the alpha stored is made visible in the lower half by a white
+    rectangle blended with it."""
+    sc = Scene(W, H, msaa=True)
+    sc.clear(0x00101820)
+    sc.set_reg(S.BLEND, 1 | (6 << 1) | (7 << 5))             # SRC_ALPHA, ONE_MINUS_SRC_ALPHA
+    own = [0,                                                # none: the color's factors
+           1 | (1 << 1) | (7 << 5),                          # ONE, ONE_MINUS_SRC_ALPHA
+           1 | (1 << 1) | (1 << 5),                          # ONE, ONE
+           1 | (0 << 1) | (1 << 5),                          # ZERO, ONE: the alpha stored stays
+           1 | (1 << 1) | (0 << 5),                          # ONE, ZERO: the source's
+           1 | (1 << 1) | (1 << 5) | (2 << 9),               # ONE, ONE, destination less source
+           1 | (10 << 1) | (9 << 5),                         # SRC_ALPHA_SATURATE (1 for alpha), ONE_MINUS_DST_ALPHA
+           (1 << 1) | (1 << 5) | (2 << 9)]                   # bit 0 clear: the color's, whatever stands above
+    for i, a in enumerate(own):
+        sc.set_reg(S.BLEND_ALPHA, a)
+        x = 7 + i * 30
+        r, g, b = [(255, 90, 60), (60, 220, 110), (90, 130, 255)][i % 3]
+        for y0, y1, alpha, lean in ((8, 124, 150, 5), (68, 184, 90, -5)):
+            pv = [vtx((px, py, 0.5, 1.0), (r, g, b, alpha))
+                  for px, py in [(x + lean, y0), (x + 26 + lean, y0), (x + 26 - lean, y1), (x - lean, y1)]]
+            sc.triangles([pv[0], pv[1], pv[2], pv[0], pv[2], pv[3]])
+    sc.set_reg(S.BLEND_ALPHA, 0)
+    sc.set_reg(S.BLEND, 1 | (8 << 1) | (9 << 5))             # DST_ALPHA, ONE_MINUS_DST_ALPHA
+    pv = [vtx((px, py, 0.5, 1.0), (255, 255, 255, 255)) for px, py in [(0, 96), (W, 96), (W, H), (0, H)]]
     sc.triangles([pv[0], pv[1], pv[2], pv[0], pv[2], pv[3]])
     return sc.run()
 
@@ -465,6 +517,8 @@ SCENES = [
     ("textured_cube", scene_textured_cube),
     ("floor_fog", scene_floor_fog),
     ("blend_alpha_multitex", scene_blend_alpha_multitex),
+    ("three_point", scene_three_point),
+    ("blend_alpha_own", scene_blend_alpha_own),
     ("mesh_seams", scene_mesh_seams),
     ("partial_clears", scene_partial_clears),
     ("discard_depth_clear", scene_discard_depth_clear),
