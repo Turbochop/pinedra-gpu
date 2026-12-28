@@ -23,7 +23,8 @@
  *   cull      which side is left out
  *   code      the position is calculated in another way
  *   between   nothing, but the vertices and the constants change from picture to picture
- * Writes OUT_DIR/fNN.rgba, 320 x 240; run.sh compares them with those of PND_ES2_AGAIN=0, every byte. */
+ * Writes OUT_DIR/fNN.rgba, 320 x 240; run.sh compares them with those of PND_ES2_AGAIN=0, every byte.
+ * A third argument draws a changing list of quads, 24 bytes a vertex, between the passes (PND_ES2_SPRITES). */
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <math.h>
@@ -160,6 +161,43 @@ int main(int argc, char **argv)
         const int rows = CASE("many") ? N : 1;
         for (int r = 0; r < rows; r++)
             draw(base, M, 0, 0, I / rows, r * (N + 1) * sizeof *sheet);
+        if (argc > 3) { /* "sprites": a list of changing quads, 24 bytes a vertex, between the passes (PND_ES2_SPRITES) */
+            static struct {
+                float x, y, z;
+                unsigned char c[4];
+                float u, v;
+            } q[24];
+            static GLuint sp, sb;
+            if (!sp) {
+                sp = program("attribute vec3 p; attribute vec2 t; attribute vec4 n; varying vec2 u; varying vec4 k;"
+                             "void main() { gl_Position = vec4(p, 1.0); u = t; k = n; }",
+                             "precision mediump float; varying vec2 u; varying vec4 k;"
+                             "void main() { gl_FragColor = vec4(u, 0.5, 1.0) * k; }", 0);
+                glGenBuffers(1, &sb);
+            }
+            for (int j = 0; j < 24; j++) {
+                static const int g[6] = {0, 1, 2, 2, 3, 0};
+                const int w = g[j % 6], r = w == 1 || w == 2, t = w > 1;
+                q[j].x = -0.95f + 0.1f * (j / 6) + 0.08f * r + 0.01f * f;
+                q[j].y = 0.8f + 0.1f * t;
+                q[j].z = 0;
+                memset(q[j].c, 255, 4);
+                q[j].u = r;
+                q[j].v = t;
+            }
+            glDisable(GL_DEPTH_TEST);
+            glDisable(GL_CULL_FACE);
+            glUseProgram(sp);
+            glBindBuffer(GL_ARRAY_BUFFER, sb);
+            glBufferData(GL_ARRAY_BUFFER, sizeof q, q, GL_STREAM_DRAW);
+            glVertexAttribPointer(0, 3, GL_FLOAT, 0, 24, 0);
+            glVertexAttribPointer(1, 2, GL_FLOAT, 0, 24, (void *)16);
+            glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, 1, 24, (void *)12);
+            glDrawArrays(GL_TRIANGLES, 0, 24);
+            glEnable(GL_DEPTH_TEST);
+            glEnable(GL_CULL_FACE);
+            glBindBuffer(GL_ARRAY_BUFFER, b);
+        }
         glDepthFunc(GL_EQUAL);
         glDepthMask(0);
         glEnable(GL_BLEND);

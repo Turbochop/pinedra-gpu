@@ -1462,8 +1462,13 @@ inside(struct mf_context *c, const int *src)
     * to multiply by */
    for (unsigned k = 0; k < v->p.inputs; k++) {
       bool one = true;
-      for (unsigned x = 0; x < v->p.all[k].comps && one; x++)
-         one = within(c, src, k, x, 1, 1);
+#if defined(__ARM_NEON)
+      if (src && c->screen->sprites && !c->batch.late && v->p.all[k].comps == 4)
+         one = mf_direct_ones(&c->batch, src[k]);
+      else
+#endif
+         for (unsigned x = 0; x < v->p.all[k].comps && one; x++)
+            one = within(c, src, k, x, 1, 1);
       if (one) {
          key.ones |= 1 << k;
          less = true;
@@ -2038,10 +2043,26 @@ direct(struct mf_context *c, const struct pipe_draw_info *info,
          return false;
       }
    }
-   uint16_t *const t = b->tri;
+   /* Only sprite_pairs owns a dense, disposable list for this draw.
+    * Never compact the persistent dedup cache or the caller's indices. */
+   uint16_t *const t = b->paired ? b->elts : b->tri;
    if (!b->again) {
       mf_direct_triangles(c, t, cull, c->screen->direct == 2);
       mf_again_keep(c, t, cull);
+   }
+   /* Every corner of a pair is referenced. If all triangles were
+    * definitely visible, no per-index marking or renumbering is needed.
+    * Any uncertain visibility (including a partial vector) falls back. */
+   bool complete = b->paired && !b->clipped && !(n & 3);
+   if (complete) {
+      for (unsigned i = 0; i < n; i += 4) {
+         uint32_t vis;
+         memcpy(&vis, b->vis + i, sizeof(vis));
+         if (vis != 0x01010101u) {
+            complete = false;
+            break;
+         }
+      }
    }
    unsigned total = n, used = 0;
    unsigned why = MF_LEFT_LIST;
@@ -2110,6 +2131,11 @@ direct(struct mf_context *c, const struct pipe_draw_info *info,
       const unsigned from = at;
       unsigned kept = 0;
       int kind = -1;
+      if (complete) {
+         memset(b->mask, 1, b->n);
+         kept = at = total;
+         kind = 0;
+      }
       for (; at < total; at++) {
          const uint16_t *i = t + 3 * at;
          const int x = b->clipped && b->cross[at];
@@ -2176,6 +2202,7 @@ direct(struct mf_context *c, const struct pipe_draw_info *info,
       }
 #undef AREA
       const unsigned m =
+         complete ? b->n :
          b->clipped ? used : mf_direct_used(b, t + 3 * from, 3 * kept);
       for (unsigned k = 0, e; k < kept; k = e) {
          e = some ? k + 1 : kept;
@@ -2195,7 +2222,7 @@ direct(struct mf_context *c, const struct pipe_draw_info *info,
             va[less] = vertices(c, m, bytes);
             seq[less] = c->seq;
             mf_direct_vertices(c, p, src, c->screen->mem + va[less], bytes,
-                               b->clipped ? b->used : b->mask); /* they differ
+                               complete ? NULL : b->clipped ? b->used : b->mask); /* they differ
                                                 in what they read */
             b->had += b->n;
             b->sent += m;

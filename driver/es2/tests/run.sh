@@ -287,6 +287,24 @@ $H/splash --check > /tmp/splash.log 2>&1 || { echo "the start animation was not 
 grep -q "drawn by \"Pinedra" /tmp/splash.log || { echo "not drawn by the driver:"; cat /tmp/splash.log; bad=1; }
 cat /tmp/splash.log
 unset GALLIUM_DRIVER PND_ES2_GPU
+echo "== Changing lists of quads (PND_ES2_SPRITES=1, sprites.c): every byte as without it"
+# both orders of the inputs of the program, without and with the driver thread; and such a list between passes with GL_EQUAL
+# that take the positions of an earlier pass (again.c with "sprites")
+for o in uv colour; do for t in 0 1; do
+    O=/w/es2/scenes/sprites/$o$t; rm -rf $O; mkdir -p $O/off $O/on
+    export GALLIUM_DRIVER=pinedra PND_ES2_GPU=model PND_ES2_THREAD=$t
+    PND_ES2_SPRITES=0 $H/sprites $O/off $o > $O/off.log 2>&1 && PND_ES2_SPRITES=1 $H/sprites $O/on $o > $O/on.log 2>&1 || { echo "$o, thread $t: failed"; tail -3 $O/off.log $O/on.log; bad=1; }
+    unset GALLIUM_DRIVER PND_ES2_GPU PND_ES2_THREAD
+    cmp $O/off/geometry.bin $O/on/geometry.bin && [ -s $O/on/geometry.bin ] || { echo "$o, thread $t: the pictures differ"; bad=1; }
+    echo "$o, thread $t: $(tail -1 $O/on.log), $(cksum < $O/on/geometry.bin | cut -d" " -f1)"
+done; done
+for p in 0 1; do for c in same close many between cull; do
+    O=/w/es2/scenes/sprites/$c$p; rm -rf $O; mkdir -p $O/off $O/on
+    export GALLIUM_DRIVER=pinedra PND_ES2_GPU=model PND_ES2_PASSES=$p
+    PND_ES2_SPRITES=0 $H/again $c $O/off sprites > $O/off.log 2>&1 && PND_ES2_SPRITES=1 $H/again $c $O/on sprites > $O/on.log 2>&1 || { echo "$c, passes $p: failed"; tail -3 $O/on.log; bad=1; }
+    unset GALLIUM_DRIVER PND_ES2_GPU PND_ES2_PASSES
+    for f in $O/off/*.rgba; do cmp -s $f $O/on/${f##*/} || { echo "$c, passes $p: ${f##*/} differs"; bad=1; }; done
+done; done
 echo "== For information: the same scenes against softpipe, whose rules differ in places (lines, 16-bit targets)"
 python3 -B $T/compare.py /w/es2/scenes/pinedra /w/es2/scenes/softpipe 99 || true
 exit $bad
